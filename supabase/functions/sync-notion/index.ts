@@ -58,6 +58,7 @@ Deno.serve(async (req) => {
     "Filleules":  { number: referrals },
     "Marraine":   text(marraine),
     "Insta":      text(record.insta_handle ?? ""),
+    "Type":       { select: { name: record.is_seed ? "Fake · seedée" : "Vraie" } },
   };
 
   const headers = {
