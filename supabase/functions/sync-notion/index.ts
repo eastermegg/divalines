@@ -83,12 +83,19 @@ Deno.serve(async (req) => {
 
   if (!res.ok) {
     console.error("[sync-notion] Notion API error:", res.status, await res.text());
-  } else if (!record.notion_page_id) {
-    const page = await res.json();
-    await supabase
-      .from("leads")
-      .update({ notion_synced: true, notion_page_id: page.id })
-      .eq("id", record.id);
+  } else {
+    // Stamp what Notion now holds — the refresh cron diffs the live
+    // ranking against these to re-sync only pages that actually moved.
+    const stamp: Record<string, unknown> = {
+      notion_rank: rank,
+      notion_referrals: referrals,
+    };
+    if (!record.notion_page_id) {
+      const page = await res.json();
+      stamp.notion_synced = true;
+      stamp.notion_page_id = page.id;
+    }
+    await supabase.from("leads").update(stamp).eq("id", record.id);
   }
 
   return new Response("ok");
