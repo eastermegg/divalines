@@ -19,6 +19,18 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
+  // The payload can be stale: a sponsor re-sync fired in the same instant
+  // as her signup sync carries notion_page_id = null and would create a
+  // duplicate page. The row in the base is the source of truth.
+  if (record.id && !record.notion_page_id) {
+    const { data: fresh } = await supabase
+      .from("leads")
+      .select("notion_page_id")
+      .eq("id", record.id)
+      .maybeSingle();
+    if (fresh?.notion_page_id) record.notion_page_id = fresh.notion_page_id;
+  }
+
   // Live standing — same numbers the public /classement shows (seeds
   // included), recomputed on every sync since every signup moves ranks.
   let rank: number | null = null;
