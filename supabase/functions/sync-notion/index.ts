@@ -1,44 +1,94 @@
-// Supabase Edge Function — mirrors each new lead into the Notion database.
-// Triggered by a Database Webhook on INSERT of public.leads (spec §6.2).
-// Always answers 200: Supabase retries transient failures, and the pg_cron
-// catch-up job re-syncs anything still marked notion_synced = false.
+// Supabase Edge Function — mirrors each lead into the Notion database.
+// Triggered by the sync_notion_webhook trigger on INSERT of public.leads,
+// and re-invoked with the sponsor's row after each referred signup (plus
+// the hourly pg_cron refresh) so rank + filleules stay current in Notion.
+// A row without notion_page_id gets a new page; a row that already has
+// one gets a property update instead (Statut is left alone on updates —
+// it's the team's manual pipeline field).
+// Always answers 200: Supabase retries transient failures, and the
+// pg_cron catch-up job re-syncs anything still marked notion_synced = false.
 import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SITE_URL = Deno.env.get("SITE_URL") ?? "https://divalines.vercel.app";
 
 Deno.serve(async (req) => {
   const { record } = await req.json();
 
-  const res = await fetch("https://api.notion.com/v1/pages", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${Deno.env.get("NOTION_TOKEN")}`,
-      "Notion-Version": "2022-06-28",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      parent: { database_id: Deno.env.get("NOTION_DATABASE_ID") },
-      properties: {
-        "Email":      { title: [{ text: { content: record.email } }] },
-        "Inscrit le": { date: { start: record.created_at } },
-        "Source":     { select: { name: record.source ?? "landing" } },
-        "Langue":     { rich_text: [{ text: { content: record.locale ?? "" } }] },
-        "UTM":        { rich_text: [{ text: { content: JSON.stringify(record.utm ?? {}) } }] },
-        "Statut":     { select: { name: "New" } },
-      },
-    }),
-  });
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
 
-  if (res.ok) {
+  // Live standing — same numbers the public /classement shows (seeds
+  // included), recomputed on every sync since every signup moves ranks.
+  let rank: number | null = null;
+  let referrals: number | null = null;
+  if (record.ref_code) {
+    const { data: standing } = await supabase.rpc("get_rank", {
+      p_code: record.ref_code,
+    });
+    if (standing) {
+      rank = standing.rank ?? null;
+      referrals = standing.referrals ?? null;
+    }
+  }
+
+  // The marraine reads as her public stage name, not the raw code.
+  let marraine = record.referred_by ?? "";
+  if (record.referred_by) {
+    const { data: sponsor } = await supabase
+      .from("leads")
+      .select("diva_name")
+      .eq("ref_code", record.referred_by)
+      .maybeSingle();
+    if (sponsor?.diva_name) marraine = sponsor.diva_name;
+  }
+
+  const text = (s: string) => ({ rich_text: [{ text: { content: s } }] });
+  const properties: Record<string, unknown> = {
+    "Email":      { title: [{ text: { content: record.email } }] },
+    "Inscrit le": { date: { start: record.created_at } },
+    "Source":     { select: { name: record.source ?? "landing" } },
+    "Langue":     text(record.locale ?? ""),
+    "UTM":        text(JSON.stringify(record.utm ?? {})),
+    "Diva":       text(record.diva_name ?? ""),
+    "Code":       text(record.ref_code ?? ""),
+    "Lien":       { url: record.ref_code ? `${SITE_URL}/?ref=${record.ref_code}` : null },
+    "Classement": { number: rank },
+    "Filleules":  { number: referrals },
+    "Marraine":   text(marraine),
+    "Insta":      text(record.insta_handle ?? ""),
+  };
+
+  const headers = {
+    Authorization: `Bearer ${Deno.env.get("NOTION_TOKEN")}`,
+    "Notion-Version": "2022-06-28",
+    "Content-Type": "application/json",
+  };
+
+  const res = record.notion_page_id
+    ? await fetch(`https://api.notion.com/v1/pages/${record.notion_page_id}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ properties }),
+      })
+    : await fetch("https://api.notion.com/v1/pages", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          parent: { database_id: Deno.env.get("NOTION_DATABASE_ID") },
+          properties: { ...properties, "Statut": { select: { name: "New" } } },
+        }),
+      });
+
+  if (!res.ok) {
+    console.error("[sync-notion] Notion API error:", res.status, await res.text());
+  } else if (!record.notion_page_id) {
     const page = await res.json();
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
     await supabase
       .from("leads")
       .update({ notion_synced: true, notion_page_id: page.id })
       .eq("id", record.id);
-  } else {
-    console.error("[sync-notion] Notion API error:", res.status, await res.text());
   }
 
   return new Response("ok");
