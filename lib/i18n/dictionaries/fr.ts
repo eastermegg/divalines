@@ -181,6 +181,7 @@ export const fr: Dictionary = {
   countdown: {
     label: "Avant la première collection",
     launching: "Première collection le {date}.",
+    units: { days: "j", hours: "h", minutes: "min", seconds: "s" },
   },
 
   header: {

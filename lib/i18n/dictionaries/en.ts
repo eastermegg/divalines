@@ -185,6 +185,7 @@ export const en = {
   countdown: {
     label: "Before the first collection",
     launching: "First collection on {date}.",
+    units: { days: "d", hours: "h", minutes: "min", seconds: "s" },
   },
 
   header: {
