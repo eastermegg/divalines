@@ -11,9 +11,8 @@ import VeiledPlate, { useVeilBlur } from "@/components/variants/line/veil";
 
 /**
  * "The first line" as a SIDEWAYS SCROLLEE — an editorial filmstrip of the
- * pieces, each its own panel with the name set huge and vertical down the
- * gutter (the layout of the reference, brand-corrected: lowercase italic,
- * never the all-caps of the source). Page scroll is pinned and scrubs the
+ * pieces, each its own panel, the veiled plate alone with no text over it
+ * (names live in the alt only). Page scroll is pinned and scrubs the
  * track left; every panel slides past like a spread being turned.
  *
  * The first panel is the section title card; then one panel per piece.
@@ -44,7 +43,6 @@ export default function LineScroll({
     ...dict.line.plates[i],
   }));
   const N = LINE.length;
-  const total = String(N).padStart(2, "0");
 
   const [mounted, setMounted] = useState(false);
   const [reduced, setReduced] = useState(true);
@@ -145,32 +143,18 @@ export default function LineScroll({
             </div>
           </div>
 
-          {/* one panel per piece — the veiled plate centred, with the big
-              vertical name laid OVER it (bleeding off the left edge) rather
-              than in a separate gutter. */}
-          {LINE.map((item, i) => (
+          {/* one panel per piece — the veiled plate alone, no text laid
+              over it; the name stays in the alt for screen readers. */}
+          {LINE.map((item) => (
             <article
               key={item.src}
               className="relative flex h-full w-[86vw] shrink-0 items-end justify-center border-l border-cream/12 pb-[10vh] sm:w-[56vw] lg:w-[42vw] lg:pb-[230px]"
             >
               {/* the veiled plate — tall, bottom-aligned to a common floor
                   line with a band of floor kept beneath the hem (brand rule:
-                  never cut the heels). It's the positioning context for the
-                  name overlay. */}
+                  never cut the heels). */}
               <div className="relative aspect-[4/5] h-[62vh] max-h-[620px]">
                 <VeiledPlate src={item.src} alt={item.alt ?? item.name} />
-
-                {/* the name, set huge and vertical, laid INSIDE the plate
-                    along its left edge — anchored to the hem with a small
-                    inset so it reads as printed on the glass. */}
-                <div className="pointer-events-none absolute bottom-[clamp(0.9rem,2.5vh,1.5rem)] left-[clamp(0.9rem,2vw,1.5rem)]">
-                  <p className="mb-3 text-[11px] tracking-[0.3em] text-cream/50 tabular-nums">
-                    [{String(i + 1).padStart(2, "0")}/{total}]
-                  </p>
-                  <h3 className="font-display text-[clamp(2.5rem,8vh,5.5rem)] leading-none text-cream italic [writing-mode:vertical-rl] rotate-180 [text-shadow:0_2px_24px_rgba(0,0,0,0.55)]">
-                    {item.name}
-                  </h3>
-                </div>
               </div>
             </article>
           ))}
