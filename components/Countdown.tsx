@@ -50,13 +50,13 @@ export default function Countdown({ target }: { target: string }) {
         className="font-normal tabular-nums"
         data-countdown
       >
-        <Group value={parts.days} />
+        <Group value={parts.days} unit={dict.countdown.units.days} />
         <Sep />
-        <Group value={parts.hours} />
+        <Group value={parts.hours} unit={dict.countdown.units.hours} />
         <Sep />
-        <Group value={parts.minutes} />
+        <Group value={parts.minutes} unit={dict.countdown.units.minutes} />
         <Sep />
-        <Group value={parts.seconds} />
+        <Group value={parts.seconds} unit={dict.countdown.units.seconds} />
       </p>
       <p className="sr-only" aria-live="off">
         {fill(dict.countdown.launching, { date: humanDate })}
@@ -65,12 +65,14 @@ export default function Countdown({ target }: { target: string }) {
   );
 }
 
-function Group({ value }: { value: string }) {
+function Group({ value, unit }: { value: string; unit: string }) {
   return (
-    <span className="inline-flex">
+    <span className="inline-flex items-baseline">
       {value.split("").map((d, i) => (
         <Digit key={i} d={d} />
       ))}
+      {/* the unit sits tight against its digits, quieter than them */}
+      <span className="ml-[0.15ch] opacity-40">{unit}</span>
     </span>
   );
 }
@@ -133,5 +135,5 @@ function Digit({ d }: { d: string }) {
 }
 
 function Sep() {
-  return <span className="mx-px opacity-40">:</span>;
+  return <span className="mx-[0.35ch] opacity-40">:</span>;
 }
